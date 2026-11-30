@@ -1,6 +1,5 @@
-#orders_feed_page.py
-import time
-
+import allure
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 
 from pages.base_page import BasePage
@@ -18,23 +17,21 @@ class OrdersFeedPage(BasePage):
         "//p[contains(text(),'Выполнено за сегодня')]"
         "/following::p[contains(@class,'text_type_digits-large')][1]")
 
-    # --- Номера заказов в блоке статусов.
+    # --- Номера заказов в блоке статусов ---
     STATUS_NUMBERS = (By.XPATH, "//li[contains(@class,'text_type_digits-default')]")
-
-    # --- Заголовок секции «В работе» (это <p>, а не <h2>) ---
-    IN_PROGRESS_TITLE = (By.XPATH,
-        "//p[contains(@class,'text_type_main-medium') and text()='В работе:']")
 
     # --- Методы получения данных ---
 
+    @allure.step('Получить счётчик «Выполнено за все время»')
     def get_counter_all_time(self):
         """Число «Выполнено за все время». Пробелы-разряды убираем."""
-        return int(self.get_text(self.COUNTER_ALL_TIME).replace(" ", ""))
+        return int(self.get_text(self.COUNTER_ALL_TIME).replace(' ', ''))
 
+    @allure.step('Получить счётчик «Выполнено за сегодня»')
     def get_counter_today(self):
-        """Число «Выполнено за сегодня»."""
-        return int(self.get_text(self.COUNTER_TODAY).replace(" ", ""))
+        return int(self.get_text(self.COUNTER_TODAY).replace(' ', ''))
 
+    @allure.step('Получить номера заказов в блоке статусов')
     def get_status_numbers(self):
         """Все номера заказов в блоке статусов («В работе» + «Готовы»).
 
@@ -43,43 +40,55 @@ class OrdersFeedPage(BasePage):
         """
         numbers = []
         for el in self.find_elements(self.STATUS_NUMBERS):
-            raw = ''.join(el.text.split()).replace("#", "")
+            raw = ''.join(el.text.split()).replace('#', '')
             if raw:
-                numbers.append(raw.lstrip("0"))
+                numbers.append(raw.lstrip('0'))
         return numbers
 
+    @allure.step('Проверить, что открыта лента заказов')
     def is_page_open(self):
         return self.is_element_visible(self.PAGE_TITLE)
 
-    # --- Хелперы ожидания: тесты вызывают их, не зная деталей ---
-
+    @allure.step('Ждать появления заказа {order_number} в ленте')
     def wait_for_order_in_feed(self, order_number, timeout=20):
         """Ждёт появления номера заказа в ленте (В работе + Готовы).
 
         Возвращает True, если номер найден, иначе False.
         """
-        expected = str(order_number).lstrip("0")
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        expected = str(order_number).lstrip('0')
+
+        def order_in_feed(driver):
             if expected in self.get_status_numbers():
                 return True
-            time.sleep(1)
-            self.driver.refresh()
-        return False
+            self.refresh_page()
+            return False
 
+        try:
+            self.wait_until(order_in_feed, timeout=timeout)
+            return True
+        except TimeoutException:
+            return False
+
+    @allure.step('Ждать роста счётчиков ленты заказов')
     def wait_counters_grow(self, before_all, before_today, timeout=30):
         """Ждёт, пока оба счётчика ленты превысят исходные значения.
 
         Возвращает кортеж (after_all, after_today) на момент успеха
         или последние прочитанные значения, если время вышло.
         """
-        deadline = time.time() + timeout
-        after_all, after_today = before_all, before_today
-        while time.time() < deadline:
+        last = (before_all, before_today)
+
+        def counters_grew(driver):
+            nonlocal last
             after_all = self.get_counter_all_time()
             after_today = self.get_counter_today()
+            last = (after_all, after_today)
             if after_all > before_all and after_today > before_today:
-                return after_all, after_today
-            time.sleep(2)
-            self.driver.refresh()
-        return after_all, after_today
+                return last
+            self.refresh_page()
+            return False
+
+        try:
+            return self.wait_until(counters_grew, timeout=timeout)
+        except TimeoutException:
+            return last

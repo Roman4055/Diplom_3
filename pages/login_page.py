@@ -1,12 +1,11 @@
-#login_page.py
+import allure
 from selenium.webdriver.common.by import By
 
 from pages.base_page import BasePage
+from urls import LOGIN_URL
 
 
 class LoginPage(BasePage):
-    LOGIN_URL = "https://stellarburgers.education-services.ru/login"
-
     # Email: <input type="text" name="name"> — имя поля "name"
     EMAIL_INPUT = (By.XPATH, "//input[@name='name' and @type='text']")
 
@@ -18,9 +17,11 @@ class LoginPage(BasePage):
         "//button[contains(@class,'button_button_type_primary') "
         "and contains(@class,'button_button_size_medium') and contains(., 'Войти')]")
 
+    @allure.step('Открыть страницу логина')
     def open(self):
-        self.driver.get(self.LOGIN_URL)
+        self.open_url(LOGIN_URL)
 
+    @allure.step('Авторизоваться под пользователем {email}')
     def login(self, email, password):
         self.open()
         self.find_element(self.EMAIL_INPUT).send_keys(email)
